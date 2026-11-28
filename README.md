@@ -5,7 +5,8 @@ on this machine or on any machine `hc` is connected to.
 
 - **Fuzzy find** every repo under your search dirs (`p17` finds `project-17`).
 - **Reuses a space** if one already shows that folder, otherwise creates one.
-- **Local and remote** — a search dir can point at another machine.
+- **Local and remote** — a search dir can point at another machine, or at all of
+  them at once (`*:~/git`).
 - **Recent first** — repos you switched to move to the top.
 - **Read-only** — it never touches the repos themselves.
 
@@ -43,6 +44,12 @@ another, use `machine:path`:
 Machine names are the ones in Herdr's *Add machine* list, and `~` is that
 machine's home. Paths may also be `{ "machine": "vps-dev", "path": "~/code" }`.
 
+**`*` as the machine** searches every machine, this one included, so
+`"*:~/git"` is `~/git` here plus `~/git` on each connected machine — and
+`{ "machine": "*", "path": "~/git" }` means the same. Only machines connected
+right now are searched; when there are none, the entry covers this machine and
+the list says so.
+
 **`max_depth`** — how many levels *below* each search dir to look, so `3`
 (and a `~/git` search dir) finds `~/git/a/b/c` but not `~/git/a/b/c/d`.
 `0` means only the search dirs themselves. Range 0–12.
@@ -56,8 +63,8 @@ shows what it corrected under the list.
 
 - `↑`/`↓` or `ctrl+n`/`ctrl+p` move, `Enter` opens, `Esc` closes,
   `ctrl+r` rescans, the wheel scrolls.
-- Rows show the repo name, path and machine; a dimmed **open** badge means a
-  space already shows that folder. `Enter` there focuses that space instead of
+- Rows show the repo name with its parent folder (`personal/project-17`) and
+  the machine; a dimmed **open** badge means a space already shows that folder. `Enter` there focuses that space instead of
   creating a second one.
 - A repo nested inside another is not listed twice — the outer checkout wins,
   since whatever the inner one is, it is the outer repo's business.

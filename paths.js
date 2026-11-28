@@ -31,6 +31,70 @@ export function spaceForRepo(repo, spaces, homes) {
   );
 }
 
+/** `*` in a search dir's machine slot: every machine, this one included. */
+export const ANY_MACHINE = "*";
+
+/** The machine/path split of "vps:~/code". A Windows drive ("C:/code") and a
+ *  colon inside a home path ("~/a:b") are paths, not machines. */
+function splitMachine(entry) {
+  const at = entry.indexOf(":");
+  if (at > 0 && !entry.startsWith("~/") && !/^[A-Za-z]:[\\/]/.test(entry)) {
+    return { machine: entry.slice(0, at), path: entry.slice(at + 1) };
+  }
+  return { machine: null, path: entry };
+}
+
+/**
+ * One configured search dir as concrete `{ machine, path, label }` entries, one
+ * per machine it names: `*:~/git` is this machine plus every one of
+ * `knownMachines`. Anything unusable is reported in `problems`, not thrown, so
+ * a bad entry costs its own results and nothing else.
+ */
+export function expandSearchDir(entry, knownMachines = []) {
+  const problems = [];
+  const entries = [];
+  let machine;
+  let path;
+  let label;
+
+  if (typeof entry === "string") {
+    label = entry;
+    ({ machine, path } = splitMachine(entry));
+  } else {
+    machine = entry?.machine ?? null;
+    path = entry?.path ?? "";
+    label = machine ? `${machine}:${path}` : path;
+  }
+
+  if (!path) {
+    problems.push(
+      machine
+        ? `search_dirs entry "${label}" has a machine but no path; skipped.`
+        : `search_dirs entry "${label}" has no path; skipped.`,
+    );
+    return { entries, problems };
+  }
+
+  if (machine === ANY_MACHINE) {
+    if (!knownMachines.length) {
+      problems.push(`search_dirs entry "${label}": no other machines are connected, so this one is searched alone.`);
+    }
+    // This machine's label is the bare path, which is what it is: the machine
+    // column is empty for it, and the others read "vps:~/git".
+    entries.push({ machine: null, path, label: path });
+    for (const name of knownMachines) entries.push({ machine: name, path, label: `${name}:${path}` });
+    return { entries, problems };
+  }
+
+  if (machine && !knownMachines.includes(machine)) {
+    problems.push(`search_dirs entry "${label}": no connected machine named "${machine}".`);
+    return { entries, problems };
+  }
+
+  entries.push({ machine, path, label });
+  return { entries, problems };
+}
+
 export const joinPath = (dir, name) => (dir.endsWith("/") ? dir + name : `${dir}/${name}`);
 
 /** The part of `rel` before its last slash ("" when it has none). */

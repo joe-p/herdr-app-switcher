@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { baseOf, expandHome, normalizeFolder, parentOf, parentPath, relativeTo, outermostRepos, shortenHome, spaceForRepo } from "./paths.js";
+import { baseOf, expandHome, expandSearchDir, normalizeFolder, parentOf, parentPath, relativeTo, outermostRepos, shortenHome, spaceForRepo } from "./paths.js";
 
 describe("expandHome", () => {
   test("expands ~ and ~/…", () => {
@@ -29,6 +29,57 @@ describe("normalizeFolder", () => {
   test("keeps paths it has no home for", () => {
     expect(normalizeFolder("/srv/app/", "vps", new Map())).toBe("/srv/app/".replace(/\/$/, ""));
     expect(normalizeFolder("", "ghost", new Map())).toBe("");
+  });
+});
+
+describe("expandSearchDir", () => {
+  const machines = ["vps", "mini"];
+  const only = (entry, known = machines) => expandSearchDir(entry, known).entries;
+
+  test("a bare path is this machine", () => {
+    expect(only("~/git")).toEqual([{ machine: null, path: "~/git", label: "~/git" }]);
+  });
+
+  test("a Windows drive and a colon in a home path are not machines", () => {
+    expect(only("C:/code")).toEqual([{ machine: null, path: "C:/code", label: "C:/code" }]);
+    expect(only("~/a:b")).toEqual([{ machine: null, path: "~/a:b", label: "~/a:b" }]);
+  });
+
+  test("machine:path is one entry", () => {
+    expect(only("vps:~/code")).toEqual([{ machine: "vps", path: "~/code", label: "vps:~/code" }]);
+  });
+
+  test("the object form says the same thing", () => {
+    expect(only({ machine: "vps", path: "~/code" })).toEqual(only("vps:~/code"));
+    expect(only({ machine: null, path: "~/code" })).toEqual(only("~/code"));
+  });
+
+  test("* is this machine and every connected one", () => {
+    const every = [
+      { machine: null, path: "~/git", label: "~/git" },
+      { machine: "vps", path: "~/git", label: "vps:~/git" },
+      { machine: "mini", path: "~/git", label: "mini:~/git" },
+    ];
+    expect(only("*:~/git")).toEqual(every);
+    expect(only({ machine: "*", path: "~/git" })).toEqual(every);
+  });
+
+  test("* with nothing else connected is this machine, and says so", () => {
+    const { entries, problems } = expandSearchDir("*:~/git", []);
+    expect(entries).toEqual([{ machine: null, path: "~/git", label: "~/git" }]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("no other machines");
+  });
+
+  test("an unknown machine is a problem, not an entry", () => {
+    const { entries, problems } = expandSearchDir("ghost:~/git", machines);
+    expect(entries).toEqual([]);
+    expect(problems[0]).toContain('no connected machine named "ghost"');
+  });
+
+  test("a machine with no path is skipped", () => {
+    expect(expandSearchDir("vps:", machines).entries).toEqual([]);
+    expect(expandSearchDir("*:", machines).problems[0]).toContain("no path");
   });
 });
 

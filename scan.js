@@ -4,7 +4,7 @@
 
 import { platform } from "os";
 import { exec, home, machines } from "herdr";
-import { baseOf, expandHome, outermostRepos, parentOf, relativeTo } from "./paths.js";
+import { baseOf, expandHome, expandSearchDir, outermostRepos, parentOf, relativeTo } from "./paths.js";
 import { walkRepos } from "./walk.js";
 
 // `find` does the walk on macOS and Linux, where it is fast, gives a proper
@@ -16,34 +16,6 @@ const HAS_FIND = platform() !== "windows";
 // A backstop, not a setting: a config pointed at a whole home folder must not
 // be able to hang the window, and a silent cap would look like a complete list.
 const MAX_REPOS = 20000;
-
-/** A configured search dir, split into a machine and a path. */
-function parseEntry(entry, knownMachines, problems) {
-  if (typeof entry === "string") {
-    const at = entry.indexOf(":");
-    // `machine:path` — but not a Windows drive ("C:/code") and not "~/a:b".
-    if (at > 0 && !entry.startsWith("~/") && !/^[A-Za-z]:[\\/]/.test(entry)) {
-      const machine = entry.slice(0, at);
-      const path = entry.slice(at + 1);
-      if (!path) {
-        problems.push(`search_dirs entry "${entry}" has a machine but no path; skipped.`);
-        return null;
-      }
-      if (!knownMachines.includes(machine)) {
-        problems.push(`search_dirs entry "${entry}": no connected machine named "${machine}".`);
-        return null;
-      }
-      return { machine, path, label: entry };
-    }
-    return { machine: null, path: entry, label: entry };
-  }
-  const machine = entry.machine ?? null;
-  if (machine && !knownMachines.includes(machine)) {
-    problems.push(`search_dirs entry "${machine}:${entry.path}": no connected machine named "${machine}".`);
-    return null;
-  }
-  return { machine, path: entry.path, label: machine ? `${machine}:${entry.path}` : entry.path };
-}
 
 async function resolveHome(machine, cache) {
   if (cache.has(machine)) return cache.get(machine);
@@ -93,7 +65,12 @@ export async function scanRepos(config) {
   const connected = machines()
     .filter((m) => m.name && m.layout === "ready")
     .map((m) => m.name);
-  const entries = config.search_dirs.map((raw) => parseEntry(raw, connected, problems)).filter(Boolean);
+  const entries = [];
+  for (const raw of config.search_dirs) {
+    const expanded = expandSearchDir(raw, connected);
+    entries.push(...expanded.entries);
+    problems.push(...expanded.problems);
+  }
 
   const repos = [];
   const seen = new Set();

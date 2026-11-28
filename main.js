@@ -4,7 +4,8 @@
 //
 // Search dirs, depth and ignores live in ~/.config/herdr-app/repo-switcher.json
 // (written with defaults on first run). A dir may name another machine:
-// "lima-dev:~/git" or { "machine": "lima-dev", "path": "~/git" }.
+// "lima-dev:~/git" or { "machine": "lima-dev", "path": "~/git" }, or every
+// machine at once with "*:~/git".
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -12,7 +13,7 @@ import { checking, closeOverlay, props, run, spaces, theme } from "herdr";
 import { rank } from "./fuzzy.js";
 import { loadConfig } from "./config.js";
 import { scanRepos } from "./scan.js";
-import { shortenHome, spaceForRepo } from "./paths.js";
+import { baseOf, parentPath, shortenHome, spaceForRepo } from "./paths.js";
 
 const ROW_H = 32;
 const LIST_CAP = 340;
@@ -209,6 +210,9 @@ export default class RepoSwitcher extends View {
       const { repo, highlights } = entry;
       const space = openSpace(repo);
       const on = i === this.at;
+      // One level is enough to tell two repos of the same name apart; the full
+      // path lives in the status line below the list.
+      const parent = baseOf(parentPath(repo.path));
       return h_flex()
         .id(`rs-${repo.key}`)
         .mx(4)
@@ -230,12 +234,14 @@ export default class RepoSwitcher extends View {
             .when(on, (el) => el.font_semibold())
             .text_color(t.foreground)
             .children(
-              this.segments(repo.name, highlights).map((run) =>
-                div().flex_none().when(run.lit, (el) => el.text_color(t.accent)).child(run.text),
-              ),
+              [
+                parent ? div().flex_none().text_color(t.dim).child(`${parent}/`) : null,
+                ...this.segments(repo.name, highlights).map((run) =>
+                  div().flex_none().when(run.lit, (el) => el.text_color(t.accent)).child(run.text),
+                ),
+              ].filter(Boolean),
             ),
         )
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(repo.where))
         .when(space, (el) => el.child(div().flex_none().text_size(10).text_color(t.accent).child("open")))
         .when(repo.machine, (el) => el.child(div().flex_none().text_size(10).text_color(t.muted).child(repo.machine)));
     };
